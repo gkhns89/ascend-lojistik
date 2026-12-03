@@ -179,10 +179,11 @@ export async function createPortalServer(env = process.env) {
         if(!principal)return json(401,{error:'Giriş gerekli'});
         if(pathname==='/api/tenant/logout'&&req.method==='POST'){tenants.logout(req);res.setHeader('Set-Cookie','ascend_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+secureCookie);return json(200,{});}
         if(pathname==='/api/tenant/data'&&req.method==='GET')return json(200,tenants.data(principal));
-        if(pathname==='/api/tenant/sync'&&req.method==='POST'){if(!Number.isInteger(body._revision))return json(409,{error:'Sayfayı yenileyin: kayıt sürümü gerekli.'});const created=await tenants.sync(principal,body);
+        if(pathname==='/api/tenant/sync'&&req.method==='POST'){if(!Number.isInteger(body._revision))return json(409,{error:'Sayfayı yenileyin: kayıt sürümü gerekli.'});const {created,marked}=await tenants.sync(principal,body);
           // Kayit zaten kaydedildi; bildirim kuyruga alinamazsa kaydi geri
           // almayiz, denetim gunlugune yazariz.
           try{operations.transportCreated(principal,created,publicOrigin);}catch(error){tenants.database.audit(principal.username,'transport.notice-failed',{error:error.message});}
+          try{operations.transportMarked(principal,marked,publicOrigin);}catch(error){tenants.database.audit(principal.username,'transport.state-notice-failed',{error:error.message});}
           return json(200,{revision:tenants.revision()});}
         // Ic Nakliye PDF'i: tek kayit GET ile, secili liste POST ile.
         if(pathname==='/api/tenant/transport/pdf'&&(req.method==='GET'||req.method==='POST')){

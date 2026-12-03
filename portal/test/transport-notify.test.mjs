@@ -131,3 +131,76 @@ test('the PDF download follows İç Nakliye access',async()=>{
   assert.equal((await p.call('/api/tenant/transport/pdf?id=IN-2026-0001',null,staff)).status,200);
  }finally{await p.close();}
 });
+
+test('marking Çıkabilir or Araç hazır e-mails the people who chose that notice',async()=>{
+ // Yonetici 'Cikabilir'i, personel 'Arac hazir'i secer. Isareti koyan kisiye
+ // kendi islemi bildirilmez; isaretin kaldirilmasi bildirilmez; yeniden
+ // konan isaret yine bildirilir. Erisimi kapanan kisi e-posta almaz.
+ const p=await portal();
+ try{
+  const admin=await p.login('yonetici.demo');
+  let users=(await p.data(admin)).users.map(u=>u.username==='yonetici.demo'?{...u,email:'info@example.com',notifyReleasable:true}:u.username==='personel.demo'?{...u,email:'Elif@Example.com',notifyVehicleReady:true,permissions:{transport:{access:true,finance:false}}}:u);
+  assert.equal((await p.sync(admin,{users})).status,200);
+  const saved=(await p.data(admin)).users;
+  assert.equal(saved.find(u=>u.username==='yonetici.demo').notifyReleasable,true);
+  assert.equal(saved.find(u=>u.username==='personel.demo').notifyVehicleReady,true);
+  assert.equal((await p.sync(admin,{users:saved.map(u=>u.username==='personel.demo'?{...u,notifyVehicleReady:'evet'}:u)})).status,400,'tercih evet/hayir olmali');
+
+  const staff=await p.login('personel.demo');
+  const outbox=async()=>(await (await p.call('/api/tenant/outbox',null,admin)).json()).filter(r=>r.payload.kind==='transport-state');
+  const mark=async(cookie,changes)=>{const rows=(await p.data(cookie)).transport;return p.sync(cookie,{transport:rows.map(r=>r.id==='IN-2026-0001'?{...r,...changes}:r)});};
+  assert.equal((await p.sync(admin,{transport:[record('IN-2026-0001',{containerNo:'MSCU1234567',fee:700,currency:'EUR'})]})).status,200);
+
+  assert.equal((await mark(staff,{releasableAt:'2026-12-03T07:00:00.000Z'})).status,200);
+  let sent=await outbox();
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].payload.to,['info@example.com']);
+  assert.equal(sent[0].payload.event,'releasableAt');
+  assert.match(sent[0].payload.subject,/^Çıkabilir: IN-2026-0001/);
+  assert.match(sent[0].payload.text,/Demo Personel IN-2026-0001 kaydını "Çıkabilir" olarak işaretledi \(03\.12\.2026 10:00\)/);
+  assert.match(sent[0].payload.text,/MSCU1234567/);
+  assert.doesNotMatch(sent[0].payload.text,/700|EUR|Ücret|Ödeme/);
+  for(const key of ['fee','currency','paid'])assert.equal(key in sent[0].payload.record,false,key);
+
+  // Personel kendi 'Arac hazir' isaretini e-postayla almaz.
+  assert.equal((await mark(staff,{vehicleReadyAt:'2026-12-03T08:00:00.000Z'})).status,200);
+  assert.equal((await outbox()).length,1);
+  // Ayni isaretle baska bir alani duzenlemek yeniden bildirmez; kaldirmak da bildirmez.
+  assert.equal((await mark(staff,{warehouse:'Başka depo'})).status,200);
+  assert.equal((await mark(admin,{vehicleReadyAt:null})).status,200);
+  assert.equal((await outbox()).length,1);
+  // Yonetici yeniden isaretleyince personele gider.
+  assert.equal((await mark(admin,{vehicleReadyAt:'2026-12-03T09:00:00.000Z'})).status,200);
+  sent=await outbox();
+  assert.equal(sent.length,2);
+  const ready=sent.find(r=>r.payload.event==='vehicleReadyAt').payload;
+  assert.deepEqual(ready.to,['elif@example.com']);
+  assert.match(ready.subject,/^Araç hazır: IN-2026-0001/);
+
+  // Erisimi kapanan kisi isaretli kalsa da e-posta almaz.
+  users=(await p.data(admin)).users.map(u=>u.username==='personel.demo'?{...u,permissions:{transport:{access:false,finance:false}}}:u);
+  assert.equal((await p.sync(admin,{users})).status,200);
+  assert.equal((await mark(admin,{vehicleReadyAt:null})).status,200);
+  assert.equal((await mark(admin,{vehicleReadyAt:'2026-12-03T10:00:00.000Z'})).status,200);
+  assert.equal((await outbox()).length,2);
+ }finally{await p.close();}
+});
+
+test('status notices are delivered with the record PDF',async()=>{
+ const store=await createTenantStore();
+ try{
+  const ops=portalOperations(store);
+  const admin=store.data({role:'Yönetici'}).users.find(u=>u.username==='yonetici.demo');
+  await store.sync(admin,{users:store.data(admin).users.map(u=>u.username==='yonetici.demo'?{...u,email:'info@example.com',notifyReleasable:true}:u)});
+  const staff={username:'personel.demo',name:'Demo Personel',role:'Operasyon'};
+  const row=record('IN-2026-0007',{releasableAt:'2026-12-03T07:00:00.000Z',fee:10});
+  assert.deepEqual(ops.transportMarked(staff,[{event:'releasableAt',record:row}]),{queued:1});
+  assert.deepEqual(ops.transportMarked(staff,[{event:'releasableAt',record:row}]),{queued:0},'ayni isaret iki kez kuyruga girmez');
+  assert.deepEqual(ops.transportMarked(staff,[{event:'vehicleReadyAt',record:{...row,vehicleReadyAt:'2026-12-03T08:00:00.000Z'}}]),{queued:0},'tercihi olmayana gitmez');
+  const sent=[];
+  assert.equal((await ops.deliver(async payload=>{sent.push(payload);})).sent,1);
+  assert.equal(sent[0].attachment.name,'IN-2026-0007.pdf');
+  assert.equal(Buffer.from(sent[0].attachment.body).subarray(0,5).toString(),'%PDF-');
+  assert.match(sent[0].text,/Kullanıcı Yönetimi'nde "Çıkabilir işaretlenince e-posta"/);
+ }finally{store.close();}
+});

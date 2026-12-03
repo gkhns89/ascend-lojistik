@@ -9,6 +9,14 @@
 
 export const TRANSPORT_CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP', 'CHF'];
 
+// Operasyon durumlari ('Cikabilir', 'Arac hazir') ve isaret konunca e-posta
+// alacak kisiyi belirleyen kullanici tercihi. Tercih Kullanici Yonetimi'nde
+// kisi bazinda acilir; yalniz Ic Nakliye erisimi olan kisi e-posta alir.
+export const TRANSPORT_EVENTS = ['releasableAt', 'vehicleReadyAt'];
+export const TRANSPORT_EVENT_LABELS = { releasableAt: 'Çıkabilir', vehicleReadyAt: 'Araç hazır' };
+export const TRANSPORT_EVENT_FLAGS = { releasableAt: 'notifyReleasable', vehicleReadyAt: 'notifyVehicleReady' };
+export const NOTIFY_FLAGS = ['notifyTransport', ...Object.values(TRANSPORT_EVENT_FLAGS)];
+
 const text = (value, label, max, required) => {
   if (value === undefined || value === null) value = '';
   if (typeof value !== 'string') throw Error(label + ' metin olmalı');
@@ -82,10 +90,10 @@ export function normalizeTransport(rows, previous = []) {
 
     // Operasyon durumlari: isaretlendigi an tutulur; bos (null) gelirse
     // isaret kalkar. Finans alani degildir, erisimi olan herkes isaretler.
-    for (const [key, label] of [['releasableAt', 'Çıkabilir'], ['vehicleReadyAt', 'Araç hazır']]) {
+    for (const key of TRANSPORT_EVENTS) {
       const value = row[key];
       if (value === undefined || value === null || value === '') continue;
-      if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw Error(label + ' zamanı geçersiz');
+      if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw Error(TRANSPORT_EVENT_LABELS[key] + ' zamanı geçersiz');
       record[key] = new Date(value).toISOString();
     }
 

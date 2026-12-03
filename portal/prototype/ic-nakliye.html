@@ -94,7 +94,7 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
 
  let rows=Array.isArray(boot.transport)?boot.transport.map(r=>({...r})):[];
  let ncts=Array.isArray(boot.ncts)?boot.ncts:[];
- const companies=Array.isArray(boot.companies)?boot.companies:[];
+ let companies=Array.isArray(boot.companies)?boot.companies:[];
  let revision=boot.revision,editing=null;
  // Basari yalniz kayittan gelir (save); diger tum mesajlar hatadir.
  const status=(text,kind='error')=>AscendTable.notify($('status'),text,kind);
@@ -133,7 +133,7 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
  // Sunucu tek dogru kaynaktir: kayittan sonra liste ondan yeniden okunur.
  async function refresh(){
   const fresh=await fetch('/api/tenant/data').then(r=>r.ok?r.json():Promise.reject(Error('Liste yenilenemedi.')));
-  rows=fresh.transport||[];ncts=fresh.ncts||[];revision=fresh.revision;
+  rows=fresh.transport||[];ncts=fresh.ncts||[];companies=fresh.companies||companies;revision=fresh.revision;
   render();fillOptions();
   return fresh;
  }
@@ -199,11 +199,28 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
   if(editing){const i=next.findIndex(r=>r.id===editing);if(i<0){status('Kayıt bulunamadı; sayfayı yenileyin.');return;}next[i]={...next[i],...record};}
   else next.push({id:idFactory(rows)(),createdAt:new Date().toISOString(),...record});
   $('saveBtn').disabled=true;
-  try{await save(next,editing?'Kayıt güncellendi.':'Kayıt eklendi.');resetForm();}
+  const done=editing?'Kayıt güncellendi.':'Kayıt eklendi.';
+  try{
+   await save(next,done);resetForm();
+   try{if(await fillCardShortName(record))status(done+' Kısa ad "'+record.companyShort+'" Firma Kartı\'na da yazıldı.','ok');}
+   catch(err){status(done+' Kısa ad Firma Kartı\'na yazılamadı: '+err.message);}
+  }
   catch(err){status(err.message);}
   finally{$('saveBtn').disabled=false;}
  });
  $('cancelBtn').onclick=()=>{resetForm();status('');};
+
+ // Yazilan kisa ad, firmanin Firma Karti'nda kisa adi yoksa karta da yazilir;
+ // boylece o firmanin sonraki kayitlarinda kendiliginden gelir. Kartta baska
+ // bir kisa ad varsa ona dokunulmaz. Kayit once kaydedilir: kart yazilamasa
+ // bile kayit ve kendi kisa adi korunur.
+ async function fillCardShortName(record){
+  const target=record.companyShort&&card(record.company);
+  if(!target||String(target.shortName||'').trim())return false;
+  await sync({companies:companies.map(c=>c===target?{...c,shortName:record.companyShort}:c)});
+  await refresh();
+  return true;
+ }
 
  // Silme yalniz yoneticiye acik: personelin kaydi sunucuda birlestirilir ve
  // satir silemez, bu yuzden dugmeyi ona gostermek yaniltici olurdu.

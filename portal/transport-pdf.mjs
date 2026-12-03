@@ -34,7 +34,7 @@ export const trDate = (iso) => {
   const time = Date.parse(iso || '');
   return Number.isFinite(time) ? new Intl.DateTimeFormat('tr-TR', { timeZone: zone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(time) : '—';
 };
-const trDateTime = (date) => new Intl.DateTimeFormat('tr-TR', { timeZone: zone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
+export const trDateTime = (date) => new Intl.DateTimeFormat('tr-TR', { timeZone: zone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
 const number = (value, digits = 2) => (value === undefined || value === null || value === '' ? '—' : Number(value).toLocaleString('tr-TR', { maximumFractionDigits: digits }));
 // Ekrandaki 'Yuk' sutunuyla ayni: konteynerse 'Konteyner' ve altinda numarasi.
 const cargo = (r) => (r.container ? 'Konteyner' + (r.containerNo ? '\n' + r.containerNo : '') : '—');

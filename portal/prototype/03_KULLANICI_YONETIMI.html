@@ -43,6 +43,8 @@ input[readonly]{background:var(--bg);color:var(--muted)}button:disabled{opacity:
 <fieldset id="notifyField" class="perm-field">
  <legend>E-posta bildirimleri</legend>
  <label class="notify-option"><input type="checkbox" id="uNotifyTransport"> Yeni İç Nakliye kaydı açıldığında e-posta gönder</label>
+ <label class="notify-option"><input type="checkbox" id="uNotifyReleasable"> İç Nakliye kaydı “Çıkabilir” işaretlenince e-posta gönder</label>
+ <label class="notify-option"><input type="checkbox" id="uNotifyVehicleReady"> İç Nakliye kaydı “Araç hazır” işaretlenince e-posta gönder</label>
  <p class="muted" id="notifyHelp" style="margin:6px 0 0"></p>
 </fieldset>
 <div style="margin-top:12px;display:flex;gap:8px"><button class="primary" id="saveUserBtn" onclick="saveUser()">Kullanıcı Oluştur</button><button class="secondary" id="cancelEditBtn" style="display:none" onclick="cancelUserEdit()">Vazgeç</button></div>
@@ -100,9 +102,13 @@ function updatePermField(perms){
   :customer?'Müşteri hesabı yalnız kendi firmasının kayıtlarını görür. Finans bilgisi ve İç Nakliye müşteriye açılamaz.'
   :'Finans bilgisi (alış, kazanç, pay, ücretler, ödeme durumu) yalnız erişimi açık modülde verilebilir.';
 }
-// Yeni Ic Nakliye kaydi bildirimi. Yalniz Ic Nakliye erisimi olan personel
-// ve yonetici alabilir; sunucu gonderim aninda erisimi yeniden denetler.
-// Kaydi acan kisiye kendi kaydi bildirilmez. Varsayilan kapali.
+// Ic Nakliye bildirimleri: yeni kayit, 'Cikabilir' ve 'Arac hazir'
+// isaretleri. Yalniz Ic Nakliye erisimi olan personel ve yonetici alabilir;
+// sunucu gonderim aninda erisimi yeniden denetler. Kaydi acan ya da isareti
+// koyan kisiye kendi islemi bildirilmez. Hepsi varsayilan kapali.
+const NOTIFY_OPTIONS=[['notifyTransport',uNotifyTransport,'İç Nakliye e-postası'],['notifyReleasable',uNotifyReleasable,'Çıkabilir e-postası'],['notifyVehicleReady',uNotifyVehicleReady,'Araç hazır e-postası']];
+function readNotify(){const allowed=notifyAllowed();return Object.fromEntries(NOTIFY_OPTIONS.map(([key,box])=>[key,allowed&&box.checked]));}
+function showNotify(u){for(const [key,box] of NOTIFY_OPTIONS)box.checked=u?.[key]===true;}
 function notifyAllowed(){
  const role=uRole.value;
  if(role==='Görüntüleme'||role==='Müşteri')return false;
@@ -110,8 +116,8 @@ function notifyAllowed(){
 }
 function updateNotifyField(){
  const allowed=notifyAllowed();
- uNotifyTransport.disabled=!allowed;if(!allowed)uNotifyTransport.checked=false;
- notifyHelp.textContent=allowed?"Başka bir kullanıcı İç Nakliye'ye kayıt açınca bu kişinin e-posta adresine kaydın özeti ve PDF'i gider. Kendi açtığı kayıt için e-posta gitmez."
+ for(const [,box] of NOTIFY_OPTIONS){box.disabled=!allowed;if(!allowed)box.checked=false;}
+ notifyHelp.textContent=allowed?"Başka bir kullanıcı İç Nakliye'ye kayıt açınca ya da bir kaydı “Çıkabilir” / “Araç hazır” olarak işaretleyince, seçili olanlar için bu kişinin e-posta adresine kaydın özeti ve PDF'i gider. Kişinin kendi yaptığı işlem için e-posta gitmez."
   :'Bu bildirim yalnız İç Nakliye erişimi olan personele ve yöneticiye açılabilir.';
 }
 function readPermissions(role){
@@ -124,7 +130,7 @@ function readPermissions(role){
  return result;
 }
 function permSummary(u){
- const notice=u.notifyTransport?' · İç Nakliye e-postası':'';
+ const notice=NOTIFY_OPTIONS.filter(([key])=>u[key]===true).map(([,,label])=>' · '+label).join('');
  if(u.role==='Yönetici')return 'Tümü · finans dahil'+notice;
  if(u.role==='Görüntüleme'||u.role==='Müşteri')return 'Kendi firma kayıtları';
  const parts=[];
@@ -164,13 +170,13 @@ async function saveUser(){
    if(!password){msg.textContent='Yeni kullanıcı için şifre zorunludur.';return}
    if(password.length<8){msg.textContent='Şifre en az 8 karakter olmalı.';return}
    if(list.some(x=>x.username===username)){msg.textContent='Bu kullanıcı adı zaten kullanılıyor.';return}
-   list.push({name,username,email,password,role,companyId,companyName,active:true,permissions:readPermissions(role),notifyTransport:notifyAllowed()&&uNotifyTransport.checked});
+   list.push({name,username,email,password,role,companyId,companyName,active:true,permissions:readPermissions(role),...readNotify()});
  }else{
    // Kullanici adi duzenlemede kilitlidir: sunucu kaydi kullanici adiyla
    // eslestirir, degisen ad yeni ve sifresiz bir hesap gibi gorunurdu.
    const current=list[editUserIndex];
    if(current.username===sess()?.username&&role!=='Yönetici'){msg.textContent='Kendi yönetici rolünüzü kaldıramazsınız. Bunu başka bir yönetici yapabilir.';return}
-   current.name=name;current.email=email;current.role=role;current.companyId=companyId;current.companyName=companyName;current.permissions=readPermissions(role);current.notifyTransport=notifyAllowed()&&uNotifyTransport.checked;
+   current.name=name;current.email=email;current.role=role;current.companyId=companyId;current.companyName=companyName;current.permissions=readPermissions(role);Object.assign(current,readNotify());
    if(password){
      if(password.length<8){msg.textContent='Şifre en az 8 karakter olmalı.';return}
      current.password=password;
@@ -190,7 +196,7 @@ function editUser(i){
  uUsername.value=u.username||'';uUsername.readOnly=true;
  uEmail.value=u.email||'';
  uPassword.value='';
- uRole.value=u.role||'Görüntüleme';updateCompanyField(u.companyId||u.companyName||'');editPerms=u.permissions;uNotifyTransport.checked=u.notifyTransport===true;updatePermField(editPerms);
+ uRole.value=u.role||'Görüntüleme';updateCompanyField(u.companyId||u.companyName||'');editPerms=u.permissions;showNotify(u);updatePermField(editPerms);
  saveUserBtn.textContent='Değişiklikleri Kaydet';
  cancelEditBtn.style.display='inline-block';
  msg.textContent='Şifreyi değiştirmek istemiyorsanız şifre alanını boş bırakın. Buradan yeni şifre vermek kullanıcının iki adımlı doğrulamasını da kapatır; kullanıcının şifresini kendisinin belirlemesi için listeden Sıfırlama Bağlantısı üretin.';
@@ -199,7 +205,7 @@ function editUser(i){
 function cancelUserEdit(){
  editUserIndex=null;
  uName.value='';uUsername.value='';uUsername.readOnly=false;uEmail.value='';uPassword.value='';
- uRole.value='Operasyon';updateCompanyField();editPerms=undefined;uNotifyTransport.checked=false;updatePermField(editPerms);
+ uRole.value='Operasyon';updateCompanyField();editPerms=undefined;showNotify();updatePermField(editPerms);
  saveUserBtn.textContent='Kullanıcı Oluştur';
  cancelEditBtn.style.display='none';
  msg.textContent='';

@@ -1,14 +1,20 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {permissionsFor} from './permissions.mjs';
-import {pdfRecord,renderTransportPdf,trDate} from './transport-pdf.mjs';
+import {pdfRecord,renderTransportPdf,trDate,trDateTime} from './transport-pdf.mjs';
+import {TRANSPORT_EVENT_FLAGS,TRANSPORT_EVENT_LABELS} from './transport.mjs';
 
-// Yeni Ic Nakliye kaydi bildiriminin metni. Yalniz operasyon alanlari:
-// ucret, doviz ve odeme finans alanidir, e-postaya da PDF'e de girmez.
-export function transportNotice(record,actor,origin){
+// Ic Nakliye bildiriminin metni: yeni kayit (event yok) ya da 'Cikabilir' /
+// 'Arac hazir' isareti (event: releasableAt / vehicleReadyAt). Yalniz
+// operasyon alanlari: ucret, doviz ve odeme finans alanidir, e-postaya da
+// PDF'e de girmez.
+export function transportNotice(record,actor,origin,event){
  const r=pdfRecord(record),or=v=>v===undefined||v===null||String(v).trim()===''?'—':String(v);
+ const who=actor?.name||actor?.username||'Bir kullanıcı';
+ const label=event&&TRANSPORT_EVENT_LABELS[event];
+ if(event&&!label)throw Error('Bilinmeyen bildirim');
  const lines=[
   'Merhaba,','',
-  (actor?.name||actor?.username||'Bir kullanıcı')+" İç Nakliye'ye yeni bir kayıt açtı.",'',
+  label?who+' '+r.id+' kaydını "'+label+'" olarak işaretledi ('+trDateTime(new Date(r[event]))+').':who+" İç Nakliye'ye yeni bir kayıt açtı.",'',
   'Kayıt no: '+r.id,
   'Kayıt tarihi: '+trDate(r.createdAt),
   'Firma: '+or(r.company),
@@ -19,11 +25,13 @@ export function transportNotice(record,actor,origin){
   'Kilo: '+(r.weight==null?'—':Number(r.weight).toLocaleString('tr-TR',{maximumFractionDigits:2})+' kg'),
   'Teslim adresi: '+or(r.deliveryAddress),
  ];
+ for(const key of Object.keys(TRANSPORT_EVENT_LABELS))if(r[key])lines.push(TRANSPORT_EVENT_LABELS[key]+': '+trDateTime(new Date(r[key])));
  if(r.source)lines.push('Kaynak: '+r.source);
  lines.push('','Kaydın PDF hâli ektedir.');
  if(origin)lines.push('Portalda görmek için: '+origin+'/ic-nakliye.html');
- lines.push('',"Bu e-postayı, Kullanıcı Yönetimi'nde \"Yeni İç Nakliye kaydında e-posta\" seçeneğiniz açık olduğu için alıyorsunuz.");
- return {subject:'Yeni İç Nakliye kaydı: '+r.id+' · '+or(r.company).slice(0,80),text:lines.join('\n'),record:r};
+ const option=label?label+' işaretlenince e-posta':'Yeni İç Nakliye kaydında e-posta';
+ lines.push('',"Bu e-postayı, Kullanıcı Yönetimi'nde \""+option+"\" seçeneğiniz açık olduğu için alıyorsunuz.");
+ return {subject:(label?label+': ':'Yeni İç Nakliye kaydı: ')+r.id+' · '+or(record?.companyShort||r.company).slice(0,80),text:lines.join('\n'),record:r};
 }
 const pdfName=id=>String(id||'kayit').replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf';
 export function portalOperations(store){
@@ -51,6 +59,22 @@ export function portalOperations(store){
   }
   return {queued};
  },
+ // 'Cikabilir' / 'Arac hazir' isareti konunca, o tercihi acik ve Ic Nakliye
+ // erisimi suren kisilere e-posta. Isareti koyan kisiye gitmez. Anahtarda
+ // isaret zamani var: isaret kaldirilip yeniden konursa yine bildirilir.
+ transportMarked(u,marked,origin=''){
+  if(!Array.isArray(marked)||!marked.length)return {queued:0};
+  let queued=0;
+  for(const {event,record} of marked){
+   const flag=TRANSPORT_EVENT_FLAGS[event];if(!flag)continue;
+   const to=[...new Set(store.transportSubscribers(u.username,flag).map(x=>x.email))];
+   if(!to.length)continue;
+   const notice=transportNotice(record,u,origin,event);
+   const result=db.prepare('INSERT OR IGNORE INTO outbox VALUES(?,?,?,0,?,?,NULL)').run(randomUUID(),'transport-'+event+':'+notice.record.id+':'+record[event],'waiting-provider',new Date().toISOString(),JSON.stringify({kind:'transport-state',event,to,cc:[],subject:notice.subject,text:notice.text,record:notice.record,createdBy:u.username}));
+   if(result.changes){queued++;store.database.audit(u.username,'transport.state-notice-queued',{recordId:notice.record.id,event,to});}
+  }
+  return {queued};
+ },
  // Ic Nakliye PDF'i. Kayitlar records() uzerinden okunur: erisimi olmayan
  // hicbir kayit goremez, finans alanlari zaten PDF'e girmez.
  async transportPdf(u,ids,mode='record'){
@@ -74,6 +98,6 @@ export function portalOperations(store){
  async backup(u){requireAdmin(u);const result=await store.database.makeBackup();store.database.audit(u.username,'backup.verified',result);return result;},
  queue(u,b){requireStaff(u);const record=access(u,b.module,b.recordId);if(!['departure','arrival'].includes(b.event))throw Error('Bildirim türü geçersiz');const recipientsForNotice=recipients(u,b.module,b.recordId,b.event);const extra=(b.extraRecipients||[]).map(x=>String(x).trim().toLowerCase());if(extra.some(x=>!/^\S+@\S+\.\S+$/.test(x)))throw Error('Ek alıcı adresi geçersiz');const excluded=(b.excludedRecipients||[]).map(x=>String(x).trim().toLowerCase());if(excluded.length&&u.role!=='Yönetici')throw Object.assign(Error('Kayıtlı alıcıyı yalnız yönetici çıkarabilir'),{status:403});recipientsForNotice.to=recipientsForNotice.to.filter(x=>!excluded.includes(x));recipientsForNotice.cc=[...new Set([...recipientsForNotice.cc.filter(x=>!excluded.includes(x)),...extra])].filter(x=>!recipientsForNotice.to.includes(x));if(!recipientsForNotice.to.length&&recipientsForNotice.cc.length)recipientsForNotice.to.push(recipientsForNotice.cc.shift());if(!recipientsForNotice.to.length)throw Error('Firma kartına geçerli e-posta ekleyip ilgili bildirim tercihini açın.');const doc=this.download(u,b.documentId);if(!doc.visible||doc.module!==b.module||doc.record_id!==b.recordId||doc.mime!=='application/pdf')throw Error('Müşteriye açılmış ilgili PDF eklenmeli');const date=b.event==='departure'?record.departureDate:record.arrivalDate;if(!date)throw Error('Önce bildirim kaydı oluşturulmalı');const unique=[b.module,b.recordId,b.event,date,doc.id].join(':');const id=randomUUID();const subject=(b.event==='departure'?'Çıkış':'Varış')+' Bildirimi — '+b.recordId;const payload={to:recipientsForNotice.to,cc:recipientsForNotice.cc,subject,text:b.recordId+' numaralı sevkiyatın '+(b.event==='departure'?'çıkış':'varış')+' bildirimi '+date+' tarihinde oluşturulmuştur.'+((record.originalDocs||[]).length?' Orijinal evraklar: '+record.originalDocs.join(', '):''),documentId:doc.id,attachmentInfo:{name:doc.name,version:doc.version,sha256:doc.sha256}};db.prepare('INSERT OR IGNORE INTO outbox VALUES(?,?,?,0,?,?,NULL)').run(id,unique,'waiting-provider',new Date().toISOString(),JSON.stringify(payload));store.database.audit(u.username,'notice.queued',{recordId:b.recordId,event:b.event});return {status:'waiting-provider'};},
  outbox(u){requireAdmin(u);return db.prepare('SELECT id,status,attempts,next_at,last_error,payload FROM outbox ORDER BY next_at DESC LIMIT 100').all().map(r=>({...r,payload:JSON.parse(r.payload)}));},
- async deliver(transport){if(typeof transport!=='function')return {sent:0};let sent=0;for(const row of db.prepare("SELECT * FROM outbox WHERE status IN ('waiting-provider','retry') AND next_at<=? AND attempts<5").all(new Date().toISOString())){const claim=db.prepare("UPDATE outbox SET status='sending', attempts=attempts+1 WHERE id=? AND status IN ('waiting-provider','retry')").run(row.id);if(!claim.changes)continue;try{const payload=JSON.parse(row.payload);let attachment;if(payload.kind==='transport-new'){attachment={name:pdfName(payload.record?.id),mime:'application/pdf',body:await renderTransportPdf([payload.record])};}else if(!['quote','quote-ack'].includes(payload.kind)){const document=db.prepare('SELECT * FROM documents WHERE id=? AND visible=1').get(payload.documentId);if(!document)throw Error('PDF erişime kapatılmış');attachment={name:document.name,mime:document.mime,body:document.body};}await transport({...payload,attachment,idempotencyKey:row.id});db.prepare("UPDATE outbox SET status='sent',last_error=NULL WHERE id=?").run(row.id);store.database.audit('system','mail.sent',{id:row.id,to:payload.to,cc:payload.cc,documentId:payload.documentId||null,attachmentInfo:payload.attachmentInfo||null});sent++;}catch(e){db.prepare("UPDATE outbox SET status=?,next_at=?,last_error=? WHERE id=?").run(e.deliveryUncertain?'needs-review':row.attempts+1>=5?'failed':'retry',new Date(Date.now()+60000*2**row.attempts).toISOString(),'Gönderim başarısız. Hizmet bağlantısını kontrol edin.',row.id);}}return {sent};}
+ async deliver(transport){if(typeof transport!=='function')return {sent:0};let sent=0;for(const row of db.prepare("SELECT * FROM outbox WHERE status IN ('waiting-provider','retry') AND next_at<=? AND attempts<5").all(new Date().toISOString())){const claim=db.prepare("UPDATE outbox SET status='sending', attempts=attempts+1 WHERE id=? AND status IN ('waiting-provider','retry')").run(row.id);if(!claim.changes)continue;try{const payload=JSON.parse(row.payload);let attachment;if(payload.kind==='transport-new'||payload.kind==='transport-state'){attachment={name:pdfName(payload.record?.id),mime:'application/pdf',body:await renderTransportPdf([payload.record])};}else if(!['quote','quote-ack'].includes(payload.kind)){const document=db.prepare('SELECT * FROM documents WHERE id=? AND visible=1').get(payload.documentId);if(!document)throw Error('PDF erişime kapatılmış');attachment={name:document.name,mime:document.mime,body:document.body};}await transport({...payload,attachment,idempotencyKey:row.id});db.prepare("UPDATE outbox SET status='sent',last_error=NULL WHERE id=?").run(row.id);store.database.audit('system','mail.sent',{id:row.id,to:payload.to,cc:payload.cc,documentId:payload.documentId||null,attachmentInfo:payload.attachmentInfo||null});sent++;}catch(e){db.prepare("UPDATE outbox SET status=?,next_at=?,last_error=? WHERE id=?").run(e.deliveryUncertain?'needs-review':row.attempts+1>=5?'failed':'retry',new Date(Date.now()+60000*2**row.attempts).toISOString(),'Gönderim başarısız. Hizmet bağlantısını kontrol edin.',row.id);}}return {sent};}
  };
 }
