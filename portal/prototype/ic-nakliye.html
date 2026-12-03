@@ -52,6 +52,7 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
   <div class="field" id="containerNoField" hidden><label for="containerNo">Konteyner no</label><input id="containerNo" autocomplete="off" maxlength="100" spellcheck="false" placeholder="Ör. MSCU1234567"></div>
   <div class="field row-start"><label for="packages">Kap<span class="req"> *</span></label><input id="packages" type="number" min="1" step="1" inputmode="numeric"></div>
   <div class="field"><label for="weight">Kilo<span class="req"> *</span></label><input id="weight" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+  <div class="field"><label for="transportDate">Taşıma tarihi</label><input id="transportDate" type="date"></div>
   <div class="field wide"><label for="deliveryAddress">Teslim adresi</label><textarea id="deliveryAddress" maxlength="1000"></textarea></div>
  </div>
  <datalist id="companyOptions"></datalist><datalist id="customsOptions"></datalist><datalist id="warehouseOptions"></datalist>
@@ -64,13 +65,13 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
 <section id="listCard" class="card" hidden>
  <h2>Kayıtlar</h2>
  <div class="toolbar">
-  <input type="search" id="search" placeholder="Kayıt no, firma, konteyner no, gümrük, depo, adres…" aria-label="Kayıtlarda ara" autocomplete="off">
+  <input type="search" id="search" placeholder="Kayıt no, tarih, firma, konteyner no, gümrük, depo…" aria-label="Kayıtlarda ara" autocomplete="off">
   <button type="button" class="secondary" id="listPdfBtn" title="Listede görünen kayıtları (arama uygulanmışsa yalnız eşleşenleri) tek PDF olarak indirir">Listeyi PDF indir</button>
   <a id="financeLink" class="secondary" href="finans.html#transport" hidden>Taşıma ücretleri ve tahsilat → Finans</a>
   <span class="count" id="count"></span>
  </div>
  <div class="table-wrap"><table class="data-table">
-  <thead><tr><th>Kayıt</th><th>Firma</th><th>Gümrük / Depo</th><th class="num">Kap</th><th class="num">Kilo</th><th>Yük</th><th data-sortable="false">Teslim adresi</th><th data-sort-type="number" data-help="Çıkabilir: yük gümrükten çıkmaya hazır. Araç hazır: taşıyacak araç ayarlandı. Düğmeye basınca işaretlenir, tekrar basınca kalkar.">Durum</th><th class="actions"></th></tr></thead>
+  <thead><tr><th data-help="Kayıt numarası; altında taşıma tarihi (kaydın açıldığı gün değil, taşımanın yapıldığı gün). Aramaya 12.2026 yazınca o ayın taşımaları kalır.">Kayıt</th><th>Firma</th><th>Gümrük / Depo</th><th class="num">Kap</th><th class="num">Kilo</th><th>Yük</th><th data-sortable="false">Teslim adresi</th><th data-sort-type="number" data-help="Çıkabilir: yük gümrükten çıkmaya hazır. Araç hazır: taşıyacak araç ayarlandı. Düğmeye basınca işaretlenir, tekrar basınca kalkar.">Durum</th><th class="actions"></th></tr></thead>
   <tbody id="rows"></tbody>
  </table></div>
  <p id="empty" class="empty" hidden></p>
@@ -165,6 +166,7 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
   // Konteyner kaldirilinca numara bos gider; sunucu da ayni kurali uygular.
   record.containerNo=record.container?$('containerNo').value.trim().toUpperCase():'';
   record.packages=packages===''?null:Number(packages);
+  record.transportDate=$('transportDate').value;
   record.weight=weight===''?null:Number(weight);
   return record;
  }
@@ -187,7 +189,7 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
   const r=rows.find(x=>x.id===id);if(!r)return;
   editing=id;
   $('company').value=r.company||'';$('companyShort').value=r.companyShort||'';syncShortHint();$('customs').value=r.customs||'';$('warehouse').value=r.warehouse||'';$('deliveryAddress').value=r.deliveryAddress||'';
-  $('container').checked=r.container===true;$('containerNo').value=r.containerNo||'';$('packages').value=r.packages??'';$('weight').value=r.weight??'';syncCargoRule();
+  $('container').checked=r.container===true;$('containerNo').value=r.containerNo||'';$('packages').value=r.packages??'';$('weight').value=r.weight??'';$('transportDate').value=r.transportDate||'';syncCargoRule();
   $('formTitle').textContent='Kaydı düzenle · '+id;$('saveBtn').textContent='Değişiklikleri kaydet';$('cancelBtn').hidden=false;
   $('entry').scrollIntoView({behavior:'smooth',block:'start'});$('company').focus();
  }
@@ -284,12 +286,14 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
 
  function render(){
   const q=normalize($('search').value.trim());
-  const visible=rows.filter(r=>!q||normalize([r.id,r.company,label(r),r.containerNo,r.customs,r.warehouse,r.deliveryAddress,r.source].join(' ')).includes(q))
+  const visible=rows.filter(r=>!q||normalize([r.id,trDate(r.transportDate),r.company,label(r),r.containerNo,r.customs,r.warehouse,r.deliveryAddress,r.source].join(' ')).includes(q))
    .sort((a,b)=>String(b.id).localeCompare(String(a.id),'tr',{numeric:true}));
   const body=$('rows');body.replaceChildren();
   for(const r of visible){
    const tr=document.createElement('tr');tr.dataset.id=r.id;
-   tr.append(stack(r.id,r.source,'id'),cell(label(r),'name',r.company),stack(r.customs||'—',r.warehouse,'name',[r.customs,r.warehouse].filter(Boolean).join(' · ')),
+   const head=stack(r.id,r.transportDate?trDate(r.transportDate):'','id',r.transportDate?'Taşıma tarihi '+trDate(r.transportDate):'');
+   if(r.source){const src=document.createElement('span');src.className='sub';src.textContent=r.source;head.append(src);}
+   tr.append(head,cell(label(r),'name',r.company),stack(r.customs||'—',r.warehouse,'name',[r.customs,r.warehouse].filter(Boolean).join(' · ')),
     cell(r.packages==null?'—':String(r.packages),'num'),cell(kilo(r.weight),'num'),stack(r.container?'Konteyner':'—',r.containerNo,'cargo',r.containerNo||''),clampCell(r.deliveryAddress),stateCell(r));
    const actions=document.createElement('td');actions.className='actions';
    const group=document.createElement('div');group.className='row-actions';

@@ -10,7 +10,7 @@
 import PDFDocument from 'pdfkit';
 import { readFileSync } from 'node:fs';
 
-export const TRANSPORT_PDF_FIELDS = ['id', 'company', 'customs', 'warehouse', 'deliveryAddress', 'container', 'containerNo', 'packages', 'weight', 'releasableAt', 'vehicleReadyAt', 'source', 'createdAt'];
+export const TRANSPORT_PDF_FIELDS = ['id', 'transportDate', 'company', 'customs', 'warehouse', 'deliveryAddress', 'container', 'containerNo', 'packages', 'weight', 'releasableAt', 'vehicleReadyAt', 'source', 'createdAt'];
 
 export const pdfRecord = (row) => Object.fromEntries(TRANSPORT_PDF_FIELDS.filter((key) => row?.[key] !== undefined && row[key] !== null).map((key) => [key, row[key]]));
 
@@ -101,6 +101,7 @@ function recordPage(doc, r) {
   const rows = [
     ['Kayıt no', r.id],
     ['Kayıt tarihi', trDate(r.createdAt)],
+    ['Taşıma tarihi', trDate(r.transportDate)],
     ['Firma', or(r.company)],
     ['Gümrük', or(r.customs)],
     ['Depo', or(r.warehouse)],
@@ -132,9 +133,10 @@ function listPages(doc, records, subtitle) {
   const width = doc.page.width - left - right;
   const columns = [
     { label: 'Kayıt', width: 78, value: (r) => r.id + '\n' + trDate(r.createdAt) },
-    { label: 'Firma', width: 125, value: (r) => or(r.company) },
-    { label: 'Gümrük', width: 95, value: (r) => or(r.customs) },
-    { label: 'Depo', width: 85, value: (r) => or(r.warehouse) },
+    { label: 'Taşıma', width: 60, value: (r) => trDate(r.transportDate) },
+    { label: 'Firma', width: 115, value: (r) => or(r.company) },
+    { label: 'Gümrük', width: 90, value: (r) => or(r.customs) },
+    { label: 'Depo', width: 80, value: (r) => or(r.warehouse) },
     { label: 'Kap', width: 40, align: 'right', value: (r) => number(r.packages, 0) },
     { label: 'Kilo', width: 58, align: 'right', value: (r) => number(r.weight) },
     { label: 'Yük', width: 80, value: cargo },

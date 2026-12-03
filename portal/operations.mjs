@@ -17,6 +17,7 @@ export function transportNotice(record,actor,origin,event){
   label?who+' '+r.id+' kaydını "'+label+'" olarak işaretledi ('+trDateTime(new Date(r[event]))+').':who+" İç Nakliye'ye yeni bir kayıt açtı.",'',
   'Kayıt no: '+r.id,
   'Kayıt tarihi: '+trDate(r.createdAt),
+  'Taşıma tarihi: '+trDate(r.transportDate),
   'Firma: '+or(r.company),
   'Gümrük: '+or(r.customs),
   'Depo: '+or(r.warehouse),

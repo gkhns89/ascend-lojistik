@@ -65,6 +65,15 @@ export function normalizeTransport(rows, previous = []) {
       warehouse: text(row.warehouse, 'Depo', 200, false),
       deliveryAddress: text(row.deliveryAddress, 'Teslim adresi', 1000, false),
     });
+    // Tasimanin yapildigi gun (YYYY-AA-GG). Istege bagli: eski kayitlarda yok.
+    // Kayit tarihi (createdAt) kaydin acildigi andir, bundan farkli olabilir.
+    const transportDate = text(row.transportDate, 'Taşıma tarihi', 10, false);
+    if (transportDate) {
+      const time = Date.parse(transportDate + 'T00:00:00Z');
+      const valid = /^\d{4}-\d{2}-\d{2}$/.test(transportDate) && Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === transportDate;
+      if (!valid) throw Error('Taşıma tarihi geçersiz');
+      record.transportDate = transportDate;
+    }
     // Kaydin nereden geldigi (or. 'NCTS ASC-2026-0007'). Aktarilan kaynak kayit
     // silindiginde iz kaybolmasin diye tutulur.
     const source = text(row.source, 'Kaynak', 60, false);

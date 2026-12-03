@@ -92,3 +92,11 @@ test('staff without finance can set the new fields and clear them again',async()
   assert.equal(after.fee,900);
  }finally{store.close();}
 });
+
+test('transport date is an optional real calendar day',()=>{
+ const [saved]=normalizeTransport([{...row,container:true,transportDate:'2026-12-05'}]);
+ assert.equal(saved.transportDate,'2026-12-05');
+ const [blank]=normalizeTransport([{...row,container:true,transportDate:''}]);
+ assert.equal('transportDate' in blank,false);
+ for(const bad of ['05.12.2026','2026-02-30','2026-13-01','yarın'])assert.throws(()=>normalizeTransport([{...row,container:true,transportDate:bad}]),/Taşıma tarihi geçersiz/,bad);
+});

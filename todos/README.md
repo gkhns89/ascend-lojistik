@@ -15,7 +15,7 @@ Her dosyanın başında dört alan vardır:
 Bir işi bitirince: dosyanın sonuna ne yapıldığını ve doğrulamayı yaz, dosyayı
 `completed/` altına taşı, bu tablodan satırını sil.
 
-Son tarama: 11 Kasım 2026.
+Son tarama: 3 Aralık 2026.
 
 ## Yüksek
 
@@ -26,6 +26,7 @@ Son tarama: 11 Kasım 2026.
 | [TOTP'yi etkinleştir](guvenlik-totp-etkinlestir.md) | kullanıcı | küçük |
 | [Drive yedeğini gerçekten aç](yedek-drive-etkinlestir.md) | kullanıcı + kod | küçük |
 | [Açık teklif formu ve onay e-postası kötüye kullanımı](eposta-acik-form-kotuye-kullanim.md) | karar + kod | küçük |
+| [Medosa çalışanlarının personel hesabı](yetki-medosa-personel-hesaplari.md) | karar | küçük |
 
 ## Orta
 
@@ -36,7 +37,6 @@ Son tarama: 11 Kasım 2026.
 | [Dosya numarasını sunucu versin](numaralandirma-sunucuda.md) | kod | küçük |
 | [Tablo tasarım iyileştirmesi (rehbere göre)](tablo-tasarim-iyilestirmesi.md) — 1. adım yapıldı | kod + karar | orta |
 | [Yetki tablosuna kalan yönetici ekranları](yetki-kalan-yonetici-ekranlari.md) | karar | orta |
-| [İç Nakliye için ek alanlar](ic-nakliye-ek-alanlar.md) | karar | küçük |
 | [İki paralel yetki politikası](guvenlik-access-policy-birlestir.md) | kod | orta |
 | [React istemcisini imaja koy ve sun](react-imajda-sun.md) | kod | orta |
 | [React Faz 2: kalan ekranlar](react-faz2-kalan-ekranlar.md) | kod | orta |
