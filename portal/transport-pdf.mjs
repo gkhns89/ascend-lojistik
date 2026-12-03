@@ -10,7 +10,7 @@
 import PDFDocument from 'pdfkit';
 import { readFileSync } from 'node:fs';
 
-export const TRANSPORT_PDF_FIELDS = ['id', 'company', 'customs', 'warehouse', 'deliveryAddress', 'container', 'packages', 'weight', 'source', 'createdAt'];
+export const TRANSPORT_PDF_FIELDS = ['id', 'company', 'customs', 'warehouse', 'deliveryAddress', 'container', 'containerNo', 'packages', 'weight', 'releasableAt', 'vehicleReadyAt', 'source', 'createdAt'];
 
 export const pdfRecord = (row) => Object.fromEntries(TRANSPORT_PDF_FIELDS.filter((key) => row?.[key] !== undefined && row[key] !== null).map((key) => [key, row[key]]));
 
@@ -36,8 +36,11 @@ export const trDate = (iso) => {
 };
 const trDateTime = (date) => new Intl.DateTimeFormat('tr-TR', { timeZone: zone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
 const number = (value, digits = 2) => (value === undefined || value === null || value === '' ? '—' : Number(value).toLocaleString('tr-TR', { maximumFractionDigits: digits }));
-// Ekrandaki 'Yuk' sutunuyla ayni: konteynerse 'Konteyner', degilse bos.
-const cargo = (r) => (r.container ? 'Konteyner' : '—');
+// Ekrandaki 'Yuk' sutunuyla ayni: konteynerse 'Konteyner' ve altinda numarasi.
+const cargo = (r) => (r.container ? 'Konteyner' + (r.containerNo ? '\n' + r.containerNo : '') : '—');
+// Ekrandaki 'Durum' sutunuyla ayni: isaretli durumlar alt alta.
+const states = (r) => [r.releasableAt && 'Çıkabilir', r.vehicleReadyAt && 'Araç hazır'].filter(Boolean).join('\n') || '—';
+const stamp = (iso) => (iso && Number.isFinite(Date.parse(iso)) ? 'Evet · ' + trDateTime(new Date(iso)) : 'Hayır');
 const or = (value) => (value === undefined || value === null || String(value).trim() === '' ? '—' : String(value));
 
 function documentFor(layout, title) {
@@ -101,10 +104,12 @@ function recordPage(doc, r) {
     ['Firma', or(r.company)],
     ['Gümrük', or(r.customs)],
     ['Depo', or(r.warehouse)],
-    ['Konteyner', r.container ? 'Evet' : 'Hayır'],
+    ['Konteyner', r.container ? 'Evet' + (r.containerNo ? ' · ' + r.containerNo : '') : 'Hayır'],
     ['Kap', number(r.packages, 0)],
     ['Kilo', r.weight == null ? '—' : number(r.weight) + ' kg'],
     ['Teslim adresi', or(r.deliveryAddress)],
+    ['Çıkabilir', stamp(r.releasableAt)],
+    ['Araç hazır', stamp(r.vehicleReadyAt)],
   ];
   if (r.source) rows.push(['Kaynak', r.source]);
   for (const [index, [label, value]] of rows.entries()) {
@@ -126,13 +131,14 @@ function listPages(doc, records, subtitle) {
   const { left, right } = doc.page.margins;
   const width = doc.page.width - left - right;
   const columns = [
-    { label: 'Kayıt', width: 82, value: (r) => r.id + '\n' + trDate(r.createdAt) },
-    { label: 'Firma', width: 150, value: (r) => or(r.company) },
-    { label: 'Gümrük', width: 110, value: (r) => or(r.customs) },
-    { label: 'Depo', width: 90, value: (r) => or(r.warehouse) },
-    { label: 'Kap', width: 44, align: 'right', value: (r) => number(r.packages, 0) },
-    { label: 'Kilo', width: 64, align: 'right', value: (r) => number(r.weight) },
-    { label: 'Yük', width: 62, value: cargo },
+    { label: 'Kayıt', width: 78, value: (r) => r.id + '\n' + trDate(r.createdAt) },
+    { label: 'Firma', width: 125, value: (r) => or(r.company) },
+    { label: 'Gümrük', width: 95, value: (r) => or(r.customs) },
+    { label: 'Depo', width: 85, value: (r) => or(r.warehouse) },
+    { label: 'Kap', width: 40, align: 'right', value: (r) => number(r.packages, 0) },
+    { label: 'Kilo', width: 58, align: 'right', value: (r) => number(r.weight) },
+    { label: 'Yük', width: 80, value: cargo },
+    { label: 'Durum', width: 66, value: states },
   ];
   const used = columns.reduce((sum, c) => sum + c.width, 0);
   columns.push({ label: 'Teslim adresi', width: width - used, value: (r) => or(r.deliveryAddress) });

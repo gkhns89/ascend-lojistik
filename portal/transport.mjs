@@ -1,5 +1,6 @@
-// Ic Nakliye kayitlari: firma, gumruk, depo, teslim adresi, tasima ucreti
-// ve odemenin alinip alinmadigi. Ucret, odeme ve doviz finans alanidir;
+// Ic Nakliye kayitlari: firma (istege bagli kisa adiyla), gumruk, depo,
+// teslim adresi, yuk bilgisi, 'Cikabilir' / 'Arac hazir' durumlari, tasima
+// ucreti ve odemenin alinip alinmadigi. Ucret, odeme ve doviz finans alanidir;
 // kimin gorecegi permissions.mjs'te belirlenir.
 //
 // Gelen satirlar izin listesiyle yeniden kurulur. Bilinmeyen bir alan
@@ -19,7 +20,7 @@ const text = (value, label, max, required) => {
 
 // Yuk bilgisi: kap (tam sayi), kilo ve konteyner. Konteyner isaretliyse kap
 // ve kilo istege baglidir; degilse ikisi de zorunludur. Konteyner numarasi
-// tutulmaz, yalniz isaret.
+// istege baglidir ve yalniz konteyner isaretliyken tutulur.
 const positive = (value, label, integer) => {
   if (value === undefined || value === null || value === '') return null;
   const number = Number(value);
@@ -46,10 +47,16 @@ export function normalizeTransport(rows, previous = []) {
     const record = {
       id,
       company: text(row.company, 'Firma', 200, true),
+    };
+    // Listede yer kazanmak icin kayda ozel kisa ad. Bos birakilirsa ekran
+    // Firma Kartlari'ndaki kisa adi, o da yoksa tam unvani gosterir.
+    const companyShort = text(row.companyShort, 'Firma kısa adı', 40, false);
+    if (companyShort) record.companyShort = companyShort;
+    Object.assign(record, {
       customs: text(row.customs, 'Gümrük adı', 200, false),
       warehouse: text(row.warehouse, 'Depo', 200, false),
       deliveryAddress: text(row.deliveryAddress, 'Teslim adresi', 1000, false),
-    };
+    });
     // Kaydin nereden geldigi (or. 'NCTS ASC-2026-0007'). Aktarilan kaynak kayit
     // silindiginde iz kaybolmasin diye tutulur.
     const source = text(row.source, 'Kaynak', 60, false);
@@ -68,6 +75,19 @@ export function normalizeTransport(rows, previous = []) {
     if (row.container !== undefined || old?.container !== undefined) record.container = container;
     if (packages !== null) record.packages = packages;
     if (weight !== null) record.weight = weight;
+    // Konteyner kaldirilinca numara da duser. Personelin satiri sunucuda eski
+    // kayitla birlestirildigi icin numara burada silinmezse geri gelirdi.
+    const containerNo = text(row.containerNo, 'Konteyner no', 100, false).toUpperCase();
+    if (container && containerNo) record.containerNo = containerNo;
+
+    // Operasyon durumlari: isaretlendigi an tutulur; bos (null) gelirse
+    // isaret kalkar. Finans alani degildir, erisimi olan herkes isaretler.
+    for (const [key, label] of [['releasableAt', 'Çıkabilir'], ['vehicleReadyAt', 'Araç hazır']]) {
+      const value = row[key];
+      if (value === undefined || value === null || value === '') continue;
+      if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw Error(label + ' zamanı geçersiz');
+      record[key] = new Date(value).toISOString();
+    }
 
     // Finans alanlari: finans yetkisi olmayan personelin satirinda bunlar
     // hic gelmez, eski deger birlestirmede korunur. Gelirse dogrulanir.

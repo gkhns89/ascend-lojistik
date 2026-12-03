@@ -14,7 +14,7 @@ export function transportNotice(record,actor,origin){
   'Firma: '+or(r.company),
   'Gümrük: '+or(r.customs),
   'Depo: '+or(r.warehouse),
-  'Konteyner: '+(r.container?'Evet':'Hayır'),
+  'Konteyner: '+(r.container?'Evet'+(r.containerNo?' · '+r.containerNo:''):'Hayır'),
   'Kap: '+(r.packages==null?'—':Number(r.packages).toLocaleString('tr-TR')),
   'Kilo: '+(r.weight==null?'—':Number(r.weight).toLocaleString('tr-TR',{maximumFractionDigits:2})+' kg'),
   'Teslim adresi: '+or(r.deliveryAddress),

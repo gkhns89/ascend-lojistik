@@ -604,7 +604,7 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
  function renderTransport(){
   const q=normalize($('trSearch').value.trim());
   const rows=data.transport.filter(r=>{
-   if(!matches(q,[r.id,r.company,short(r.company),r.customs,r.warehouse,r.deliveryAddress,r.source]))return false;
+   if(!matches(q,[r.id,r.company,r.companyShort,short(r.company),r.containerNo,r.customs,r.warehouse,r.deliveryAddress,r.source]))return false;
    if(filters.transport==='paid'&&r.paid!==true)return false;
    if(filters.transport==='wait'&&r.paid===true)return false;
    return true;
@@ -612,9 +612,9 @@ button.remove:hover{background:#c0392b!important;color:#fff!important}
   const body=$('trRows');body.replaceChildren();
   for(const r of rows){
    const tr=document.createElement('tr');
-   tr.append(selectCell(stack(r.id,r.source||'','id'),'transport',r.paid===true?'':r.id),td(short(r.company),'name',r.company),stack(r.customs||'—',r.warehouse||'','name',[r.customs,r.warehouse].filter(Boolean).join(' · ')),
+   tr.append(selectCell(stack(r.id,r.source||'','id'),'transport',r.paid===true?'':r.id),td(r.companyShort||short(r.company),'name',r.company),stack(r.customs||'—',r.warehouse||'','name',[r.customs,r.warehouse].filter(Boolean).join(' · ')),
     td(r.packages==null?'—':String(r.packages),'num'),td(r.weight==null?'—':Number(r.weight).toLocaleString('tr-TR',{maximumFractionDigits:2}),'num'),
-    td(r.container?'Konteyner':'—','nowrap'),td(r.fee==null?'—':(r.currency||'TRY'),'cur'),td(r.fee==null?'—':fmt(r.fee),'num'),
+    stack(r.container?'Konteyner':'—',r.containerNo||'','cargo',r.containerNo||''),td(r.fee==null?'—':(r.currency||'TRY'),'cur'),td(r.fee==null?'—':fmt(r.fee),'num'),
     paidCell(r.paid===true,r.id+' ödeme alındı',checked=>attempt(()=>save('transport',data.transport.map(x=>x.id===r.id?{...x,paid:checked}:{...x}),checked?r.id+' ödendi olarak işaretlendi.':r.id+' ödeme bekliyor.'))),
     actions(button('Düzenle',()=>openTransport(r.id))));
    body.append(tr);
