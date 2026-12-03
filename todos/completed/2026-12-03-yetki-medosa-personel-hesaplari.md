@@ -1,7 +1,7 @@
 # Medosa çalışanlarının personel hesabı
 
 - **Öncelik:** Yüksek
-- **Kim:** karar
+- **Kim:** karar (verildi)
 - **Boyut:** küçük
 - **Kaynak:** 3 Aralık 2026, Kullanıcı Yönetimi ekran görüntüsü ve "Medosa kim?"
   sorusuna gelen cevap: "nakliyeyi talep eden firma"
@@ -38,3 +38,10 @@ yürütüyorsa sorun yoktur; bu dosya o durumda kararla kapatılır.
 - [ ] Müşteriyse: firmaya bağlı İç Nakliye görünümü ve bildirim süzmesi
       (`tenant-store.mjs` `records()`, `transportSubscribers`), kuralın
       `AGENTS.md`'de güncellenmesi.
+
+## Sonuç (3 Aralık 2026)
+
+Kullanıcı kararı: **Medosa, Ascend ile aynı grup.** `@medosa.com.tr`
+hesapları Ascend operasyonunu yürüten personeldir; Operasyon rolü ve tüm
+firmaların kayıtlarını görmeleri doğrudur. Kod değişikliği gerekmedi,
+"müşteri İç Nakliye'ye giremez" kuralı aynen geçerli.

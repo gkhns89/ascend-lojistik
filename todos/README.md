@@ -26,7 +26,6 @@ Son tarama: 3 Aralık 2026.
 | [TOTP'yi etkinleştir](guvenlik-totp-etkinlestir.md) | kullanıcı | küçük |
 | [Drive yedeğini gerçekten aç](yedek-drive-etkinlestir.md) | kullanıcı + kod | küçük |
 | [Açık teklif formu ve onay e-postası kötüye kullanımı](eposta-acik-form-kotuye-kullanim.md) | karar + kod | küçük |
-| [Medosa çalışanlarının personel hesabı](yetki-medosa-personel-hesaplari.md) | karar | küçük |
 
 ## Orta
 
