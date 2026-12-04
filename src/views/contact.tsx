@@ -19,7 +19,11 @@ export function ContactPage() {
   // Basarili kayit ayri tutulur: hata metni gibi kaybolmasin, referans numarasi
   // vurgulu bir kutuda kalsin ve form temizlensin.
   const [quoteStatus, setQuoteStatus] = useState("");
-  const [quoteSaved, setQuoteSaved] = useState<{ id: string; email: string } | null>(null);
+  const [quoteSaved, setQuoteSaved] = useState<{
+    id: string;
+    email: string;
+    mailed: boolean;
+  } | null>(null);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const st = k.quoteForm.status;
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -97,7 +101,9 @@ export function ContactPage() {
           if (!response.ok) throw new Error(result.error || st.failed);
           // Once kutuyu goster, sonra formu bosalt: iki kez gonderim olmasin.
           setQuoteStatus("");
-          setQuoteSaved({ id: String(result.id), email });
+          // Portal gunluk onay e-postasi sinirini asinca acknowledged:false doner;
+          // o zaman "gonderildi" yazilmaz.
+          setQuoteSaved({ id: String(result.id), email, mailed: result.acknowledged !== false });
           formEl.reset();
           trackLead("quote_portal_saved");
         } catch (error) {
@@ -155,6 +161,16 @@ export function ContactPage() {
                   ? k.quoteForm.portalSubtitle
                   : k.quoteForm.subtitle}
               </p>
+
+              {/* Tuzak alan: ekranda ve ekran okuyucuda gorunmez; yalniz botlar
+                  doldurur. Portal bu alani dolu gelen talebi kaydetmez. */}
+              <div
+                aria-hidden="true"
+                className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden"
+              >
+                <label htmlFor="website">Website</label>
+                <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+              </div>
 
               <div className="mt-8 grid gap-5 sm:grid-cols-2">
                 <Field id="company" label={k.quoteForm.fields.company} required />
@@ -263,7 +279,9 @@ export function ContactPage() {
                       {quoteSaved.id}
                     </p>
                     <p className="mt-3 text-sm text-foreground">
-                      {st.savedMail.replace("{email}", quoteSaved.email)}
+                      {quoteSaved.mailed
+                        ? st.savedMail.replace("{email}", quoteSaved.email)
+                        : st.savedNoMail}
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">{st.savedNext}</p>
                   </div>

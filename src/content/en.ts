@@ -451,6 +451,8 @@ export const en: Content = {
         savedTitle: "Request received",
         savedReference: "Your reference number",
         savedMail: "A confirmation e-mail has been sent to {email}.",
+        savedNoMail:
+          "We could not send a confirmation e-mail right now; please keep your reference number.",
         savedNext: "Our team will get back to you shortly.",
         missing: "Please fill in every required field.",
         numbers:

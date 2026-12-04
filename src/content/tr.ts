@@ -445,6 +445,7 @@ export const tr = {
         savedTitle: "Talebiniz alındı",
         savedReference: "Referans numaranız",
         savedMail: "Onay e-postası {email} adresine gönderildi.",
+        savedNoMail: "Onay e-postası şu an gönderilemedi; lütfen referans numaranızı not alın.",
         savedNext: "Ekibimiz en kısa sürede size dönüş yapacak.",
         missing: "Lütfen tüm zorunlu alanları doldurun.",
         numbers: "Kap tam sayı, ağırlık ve hacim pozitif olmalı; net kilo brüt kiloyu aşamaz.",
