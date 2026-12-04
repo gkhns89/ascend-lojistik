@@ -62,13 +62,21 @@ const assets = new Map([
 const digest = (value) => createHash('sha256').update(value).digest();
 
 export async function createPortalServer(env = process.env) {
-  const preview = env.PORTAL_PREVIEW_ENABLED === 'true';
+  // Portalin acik olup olmadigi. Yeni ad PORTAL_ENABLED; eski
+  // PORTAL_PREVIEW_ENABLED gecis icin hala okunur. Yeni ad verilmisse o kazanir.
+  const preview = (env.PORTAL_ENABLED ?? env.PORTAL_PREVIEW_ENABLED) === 'true';
   const publicOrigin=env.PORTAL_PUBLIC_ORIGIN||'';
   if(publicOrigin){const url=new URL(publicOrigin);if(url.protocol!=='https:'||url.origin!==publicOrigin)throw Error('PORTAL_PUBLIC_ORIGIN must be an HTTPS origin without a path.');}
-  const requireGate = env.PORTAL_PREVIEW_REQUIRE_AUTH !== 'false';
   const secureCookie=publicOrigin?'; Secure':'';
   const username = env.PORTAL_PREVIEW_USER ?? '';
   const password = env.PORTAL_PREVIEW_PASSWORD ?? '';
+  // Eski onizleme kapisi (Basic auth) secimlidir. Gercek kimlik dogrulama
+  // giris ekranindadir. Kapi yalniz PORTAL_PREVIEW_REQUIRE_AUTH=true iken ya
+  // da kullanici adi/parola tanimliyken calisir; =false her durumda kapatir.
+  // Hicbir degisken yoksa kapi kapalidir: tek bir degiskenin silinmesi
+  // portalin acilmasini engellememeli (10 Kasim 2026'da kimlikler silindi).
+  const gateSetting = env.PORTAL_PREVIEW_REQUIRE_AUTH;
+  const requireGate = gateSetting === 'false' ? false : gateSetting === 'true' || Boolean(username || password);
   if (preview && requireGate && (!username || username.includes(':') || password.length < 24)) {
     throw new Error('Preview requires a username without a colon and a password of at least 24 characters.');
   }
@@ -126,6 +134,15 @@ export async function createPortalServer(env = process.env) {
   }
   const operations=portalOperations(tenants),quotes=quoteService(tenants),offers=offerService(tenants),monitor=monitoring(tenants),mailImports=mailImportService(tenants,quotes,offers),intakeLimits=new Map();
   const mailTransport=createMailTransport(env);let mailTimer;if(mailTransport){mailTimer=setInterval(()=>operations.deliver(mailTransport).catch(()=>tenants.database.audit('system','mail.worker-failed')),60000);mailTimer.unref();}
+  // Hiz siniri icin ziyaretcinin adresi. Railway'de TCP adresi Railway'in
+  // vekil sunucusudur; tum ziyaretciler ayni sayaci paylasirdi. Railway'in
+  // kenar vekili X-Real-IP'yi gercek istemci adresiyle doldurur ve
+  // istemcinin gonderdigi kopyanin uzerine yazar (X-Forwarded-For icin bu
+  // garanti yok). Railway her konteynere RAILWAY_ENVIRONMENT_ID verir; o
+  // yokken (yerel, test) basliga guvenilmez, yoksa sahte baslikla sinir
+  // asilirdi. PORTAL_CLIENT_IP_HEADER baska bir vekil icin basligi secer.
+  const clientIpHeader=String(env.PORTAL_CLIENT_IP_HEADER||(env.RAILWAY_ENVIRONMENT_ID?'x-real-ip':'')).trim().toLowerCase();
+  const clientAddress=(req)=>{const value=clientIpHeader?req.headers[clientIpHeader]:'';const first=String(Array.isArray(value)?value[0]:value||'').trim().slice(0,64);return first||req.socket.remoteAddress||'';};
   const expected = digest(`Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`);
   const server=createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -155,7 +172,11 @@ export async function createPortalServer(env = process.env) {
       if(req.headers.origin&&req.headers.origin!==origin)return send(403,'Origin denied');
       res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
       if(req.method==='OPTIONS')return send(204,'');if(req.method!=='POST')return send(405,'Method not allowed');
-      const key=req.socket.remoteAddress,prior=intakeLimits.get(key),now=Date.now();const count=prior&&prior.until>now?prior.count:0;if(count>=10)return send(429,JSON.stringify({error:'Çok fazla talep. Daha sonra tekrar deneyin.'}),'application/json');intakeLimits.set(key,{count:count+1,until:now+3600000});
+      const key=clientAddress(req),now=Date.now();
+      if(intakeLimits.size>1000)for(const [k,v] of intakeLimits)if(v.until<=now)intakeLimits.delete(k);
+      const prior=intakeLimits.get(key),live=prior&&prior.until>now;
+      if(live&&prior.count>=10)return send(429,JSON.stringify({error:'Çok fazla talep. Daha sonra tekrar deneyin.'}),'application/json');
+      intakeLimits.set(key,{count:(live?prior.count:0)+1,until:live?prior.until:now+3600000});
       try{let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>30000)return send(413,'Too large');}const result=quotes.intake(JSON.parse(raw));return send(201,JSON.stringify(result),'application/json');}catch(e){return send(400,JSON.stringify({error:e.message}),'application/json');}
     }
     if (requireGate && !timingSafeEqual(digest(req.headers.authorization ?? ''), expected)) {

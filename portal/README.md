@@ -22,11 +22,12 @@ Node.js 24.19.0 kullanın. Ek paket kurulumu ve ayrı lockfile gerekmez.
 ```powershell
 cd portal
 Copy-Item .env.example .env
-# .env içinde PORTAL_PREVIEW_ENABLED=true, kullanıcı ve rastgele en az 24 karakter parola ayarlayın.
+# .env içinde PORTAL_ENABLED=true ayarlayın (eski ad PORTAL_PREVIEW_ENABLED hâlâ okunur).
+# Basic auth kapısı isteğe bağlıdır: PORTAL_PREVIEW_USER ve en az 24 karakter PORTAL_PREVIEW_PASSWORD verilirse açılır.
 bun run dev
 ```
 
-Adres: `http://localhost:3001`. Tarayıcı önce sunucunun önizleme parolasını sorar; içerideki eski portal girişi yalnız prototip davranışıdır. `.env` Git tarafından dışlanır. Railway'de HTTPS adresi kullanılır. Kapatmak için `PORTAL_PREVIEW_ENABLED=false`; tüm prototip yolları 503 döner. `/healthz` çalışan süreci bildirir, müşteri portalının hazır olduğunu iddia etmez.
+Adres: `http://localhost:3001`. Kapı kimlikleri verildiyse tarayıcı önce sunucunun önizleme parolasını sorar; asıl giriş portalın kendi giriş ekranıdır. `.env` Git tarafından dışlanır. Railway'de HTTPS adresi kullanılır. Kapatmak için `PORTAL_ENABLED=false`; tüm prototip yolları 503 döner. `/healthz` çalışan süreci bildirir, müşteri portalının hazır olduğunu iddia etmez.
 
 ## GitHub → Railway bağlantısı (yayın zamanında)
 

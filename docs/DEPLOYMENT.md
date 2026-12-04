@@ -164,8 +164,10 @@ haritasının 1. maddesidir ve bir kod göçüdür.
 | Değişken | Değer |
 |---|---|
 | `PORT` | Railway enjekte eder |
-| `PORTAL_PREVIEW_ENABLED` | `true` |
-| `PORTAL_PREVIEW_USER` / `_PASSWORD` | parola en az 24 karakter, rastgele |
+| `PORTAL_ENABLED` | `true` (eski ad `PORTAL_PREVIEW_ENABLED` hâlâ okunur; ikisi birden varsa yeni ad kazanır) |
+| `PORTAL_PREVIEW_REQUIRE_AUTH` | isteğe bağlı. Eski Basic auth kapısı yalnız `true` iken ya da kullanıcı adı/parola tanımlıyken çalışır; değişken yoksa kapı kapalıdır, portal yine açılır |
+| `PORTAL_PREVIEW_USER` / `_PASSWORD` | yalnız kapı kullanılacaksa; parola en az 24 karakter, rastgele |
+| `PORTAL_CLIENT_IP_HEADER` | isteğe bağlı. Teklif formu hız sınırı Railway'de (`RAILWAY_ENVIRONMENT_ID` varken) ziyaretçi adresini `X-Real-IP`'den alır; başka bir vekil arkasında başlık adını buraya yazın |
 | `PORTAL_DATA_FILE` | `/data/portal.json` |
 | `PORTAL_BACKUP_DIRECTORY` | veriden ayrı hedef |
 | `PORTAL_PUBLIC_ORIGIN` | portal domain'i |

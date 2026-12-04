@@ -20,9 +20,34 @@ test('closed by default; health is available without exposing the prototype', as
   }
 });
 test('invalid preview credentials stop startup', async () => {
-  for (const env of [{ PORTAL_PREVIEW_ENABLED: 'true' }, { ...credentials, PORTAL_PREVIEW_PASSWORD: 'short' }, { ...credentials, PORTAL_PREVIEW_USER: 'a:b' }]) {
+  for (const env of [{ PORTAL_PREVIEW_ENABLED: 'true', PORTAL_PREVIEW_REQUIRE_AUTH: 'true' }, { ...credentials, PORTAL_PREVIEW_PASSWORD: 'short' }, { ...credentials, PORTAL_PREVIEW_USER: 'a:b' }]) {
     await assert.rejects(createPortalServer(env), /Preview requires/);
   }
+});
+test('without any gate variable the portal starts and serves without Basic auth', async (t) => {
+  for (const env of [{ PORTAL_PREVIEW_ENABLED: 'true' }, { PORTAL_ENABLED: 'true' }]) {
+    const base = await start(t, env);
+    const response = await fetch(base + '/');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('www-authenticate'), null);
+  }
+});
+test('PORTAL_ENABLED wins over the legacy name', async (t) => {
+  const base = await start(t, { PORTAL_ENABLED: 'false', PORTAL_PREVIEW_ENABLED: 'true' });
+  assert.equal((await fetch(base + '/')).status, 503);
+});
+test('quote intake rate limit counts each visitor separately behind Railway', async (t) => {
+  const base = await start(t, { PORTAL_ENABLED: 'true', PORTAL_PUBLIC_QUOTES: 'true', RAILWAY_ENVIRONMENT_ID: 'test' });
+  const post = (ip) => fetch(base + '/api/quote-request', { method: 'POST', headers: { 'X-Real-IP': ip, 'Content-Type': 'application/json' }, body: '{' });
+  for (let i = 0; i < 10; i++) assert.equal((await post('203.0.113.1')).status, 400);
+  assert.equal((await post('203.0.113.1')).status, 429);
+  assert.equal((await post('203.0.113.2')).status, 400);
+});
+test('without a trusted proxy the forwarded header is ignored', async (t) => {
+  const base = await start(t, { PORTAL_ENABLED: 'true', PORTAL_PUBLIC_QUOTES: 'true' });
+  const post = (ip) => fetch(base + '/api/quote-request', { method: 'POST', headers: { 'X-Real-IP': ip, 'Content-Type': 'application/json' }, body: '{' });
+  for (let i = 0; i < 10; i++) assert.equal((await post('198.51.100.' + i)).status, 400);
+  assert.equal((await post('198.51.100.99')).status, 429);
 });
 test('every prototype asset requires server authentication, including direct module URLs', async (t) => {
   const base = await start(t, credentials);
