@@ -13,8 +13,8 @@ adresini yazıp onun kutusuna posta göndertebilir; bu, alan adının itibarın�
 zedeler. Resend ücretsiz katmanı günde 100 postayla sınırlı; kötüye kullanım
 bu kotayı da tüketir.
 
-Tek koruma hız sınırı ve o da şu an bozuk: bkz.
-[guvenlik-teklif-formu-hiz-siniri.md](guvenlik-teklif-formu-hiz-siniri.md).
+Tek koruma ziyaretçi başına saatte 10 talep sınırı (4 Aralık 2026'da
+düzeltildi: [completed/2026-12-04-guvenlik-teklif-formu-hiz-siniri.md](completed/2026-12-04-guvenlik-teklif-formu-hiz-siniri.md)).
 
 ## Karar
 
@@ -24,6 +24,6 @@ Tek koruma hız sınırı ve o da şu an bozuk: bkz.
 
 ## Yapılacak
 
-- [ ] Önce hız sınırını düzelt.
+- [x] Önce hız sınırını düzelt.
 - [ ] Bal küpü alanı ekle.
 - [ ] Günlük üst sınır: aşılırsa talep kaydedilir, onay e-postası atlanır.

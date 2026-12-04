@@ -21,8 +21,6 @@ Son tarama: 3 Aralık 2026.
 
 | İş | Kim | Boyut |
 | --- | --- | --- |
-| [Teklif formu hız sınırı proxy adresine bağlı](guvenlik-teklif-formu-hiz-siniri.md) | kod | küçük |
-| [Önizleme kapısı değişkeni silinirse portal açılmaz](altyapi-onizleme-kapisi-varsayilani.md) | kod | küçük |
 | [TOTP'yi etkinleştir](guvenlik-totp-etkinlestir.md) | kullanıcı | küçük |
 | [Drive yedeğini gerçekten aç](yedek-drive-etkinlestir.md) | kullanıcı + kod | küçük |
 | [Açık teklif formu ve onay e-postası kötüye kullanımı](eposta-acik-form-kotuye-kullanim.md) | karar + kod | küçük |
